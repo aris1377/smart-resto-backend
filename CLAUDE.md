@@ -35,6 +35,15 @@ docker compose up -d minio   # rasm saqlash uchun MinIO (9200 API, 9201 konsol)
 docker compose up -d redis   # Socket.IO xonalari uchun Redis (6379)
 ```
 
+> Lokal mashinada `redis-local` konteyneri (redis:7-alpine, compose'dan
+> tashqari) 6379 portni band qilib turadi. U ishlab tursa,
+> `docker compose up -d redis` "port is already allocated" bilan yiqiladi.
+> Bu xato emas: ilova `redis-local` ga ulanadi (`REDIS_HOST=localhost`,
+> `REDIS_PORT=6379`). Bu holatda compose'ning Redis'ini ko'tarmang, faqat
+> `docker ps --filter "name=redis"` bilan `redis-local` ishlab turganini
+> tekshiring. `redis-local` boshqa loyihalarga ham kerak bo'lishi mumkin,
+> shuning uchun uni to'xtatmang.
+
 > `pnpm db:migrate` (`prisma migrate dev`) **interaktiv** — ba'zi o'zgarishlarda
 > tasdiq so'raydi. Agar terminal interaktiv bo'lmasa, muqobil yo'l:
 > `prisma migrate diff --from-schema-datasource ... --to-schema-datamodel ... --script`
