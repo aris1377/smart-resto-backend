@@ -20,7 +20,7 @@ Ma'lumotlar sxemasi bu papkada emas — u repozitoriya ildizidagi
 ## Invariants
 - `PrismaModule` global (`@Global()`) va `PrismaService` ni eksport qiladi — boshqa modullar uni `imports` ga qo'shishi shart emas, faqat `PrismaService` ni in'ektsiya qiladi [prisma.module.ts:@Global] [prisma.module.ts:exports]
 - Ilova bo'ylab bitta `PrismaService` (bitta `PrismaClient` ulanish puli) ishlatiladi — u faqat shu modulda `providers` ga yozilgan; boshqa joyda `new PrismaClient()` yaratmang [prisma.module.ts:providers]
-- `onModuleInit` dagi ulanish xatosi **tashlanmaydi**, faqat `logger.error` bilan logga yoziladi — ya'ni baza ulanmasa ham ilova ko'tarilishi mumkin, xato birinchi so'rovda chiqadi [prisma.service.ts:onModuleInit]
+- `onModuleInit` dagi ulanish xatosi logga yoziladi va **qayta tashlanadi** — baza ulanmasa ilova ko'tarilmaydi: xato `app.listen()` orqali `bootstrap().catch` ga yetadi, u `process.exit(1)` qiladi va PM2 ilovani qayta ishga tushiradi [prisma.service.ts:onModuleInit] [../main.ts:bootstrap]
 
 ## Side Effects
 - Ilova ishga tushganda PostgreSQL bilan tarmoq ulanishi ochiladi (`this.$connect()`); ulanish manzili `PrismaClient` tomonidan `prisma/schema.prisma` dagi datasource (`DATABASE_URL`) dan olinadi [prisma.service.ts:onModuleInit]

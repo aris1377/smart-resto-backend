@@ -19,7 +19,10 @@ export class PrismaService
       await this.$connect();
       this.logger.log('✅ connect to PostgreSQL!');
     } catch (error) {
-      this.logger.error('❌ disconnect from PostgreSQL:', error);
+      // Bazasiz ilova ishlay olmaydi: xato bootstrap().catch ga yetib,
+      // process.exit(1) qiladi va PM2 ilovani qayta ishga tushiradi
+      this.logger.error("❌ PostgreSQL ga ulanib bo'lmadi", error);
+      throw error;
     }
   }
 
