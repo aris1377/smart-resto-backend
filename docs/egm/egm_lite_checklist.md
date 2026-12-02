@@ -1,189 +1,162 @@
-# EGM Lite Checklist — Login: nofaol hisob va vaqt orqali oshkorlik
+# EGM Lite Checklist — Test muhiti: ESM paketlar va jest tiplari
 
-**Vazifa:** email va PIN login javobidan uchta narsani bilib bo'lmasligi kerak:
+**Vazifa:** jest `node_modules` dagi ESM paketlarni (`@nestjs/config`,
+`@nestjs/jwt`, `@nestjs/passport` — v12, `"type": "module"`) o'qiy olsin
+va spec fayllar `describe`/`expect` tiplarini o'zi topsin. Shunda keyingi
+har bir spec `jest.mock` stub'lari va `/// <reference types="jest" />`
+siz yoziladi.
 
-- parol to'g'ri yoki noto'g'ri ekani;
-- hisob faol yoki nofaol ekani;
-- hisob umuman mavjudmi yoki yo'qmi.
-
-Bu javob **matniga** ham, javob **vaqtiga** ham tegishli. Tanlangan variant:
-B + C ([variantlar](./egm_lite_alternatives.md)).
+Tanlangan variant: **B** ([variantlar](./egm_lite_alternatives.md)).
 
 **Qarorlar (foydalanuvchi bilan kelishilgan):**
 
-- Nofaol xodim ham umumiy "noto'g'ri" xabarini ko'radi.
-- `refresh` dagi `assertActive` va uning `"Hisobingiz faol emas."` xabari
-  o'zgarmaydi.
+- `node_modules` dagi `.js` ni **faqat babel** o'giradi; loyihaning `.ts`
+  kodi ts-jest + `tsconfig.json` bilan, production'dagidek qoladi.
+- O'tkaziladigan ro'yxat: `@nestjs/(config|jwt|passport)`.
+  `@nestjs/passport` hozirgi spec'larda ishlatilmaydi, lekin
+  `jwt.strategy.ts` uchun spec yozilganda shu muammoga uriladi.
+- `jest` tiplari `tsconfig.json` ga qo'shiladi, `tsconfig.build.json` esa
+  ularni production build'dan **chiqarib tashlaydi**.
+- `CLAUDE.md` dagi test haqidagi **uchala** joy yangilanadi.
 - Kodni Claude fayllarga yozadi. Commit qilinmaydi: avval `git diff`
   foydalanuvchiga ko'rsatiladi.
 
 ## Review Baseline
 
-- Starting commit: `c42c020cb9f7a2b202bc3ea0d7b83aa23f120223`
-- Oldindan bor, vazifaga **aloqasiz** o'zgarishlar (review'ga kirmaydi):
-  `src/modules/menu/category.service.ts` (M). Bu reja va variantlar fayli
-  (`docs/egm/egm_lite_*.md`) — vazifaning o'z artefaktlari.
-- Diff: `git diff c42c020 -- src/modules/auth` + yangi untracked spec fayllar.
+- Starting commit: `0d2788e83b5a5e0e8aea7f53bc7bfe8c43d39c0b`
+- Oldindan bor, vazifaga **aloqasiz** o'zgarish (review'ga kirmaydi):
+  `src/modules/menu/category.service.ts` (M).
+- Vazifaning o'z artefaktlari: `docs/egm/egm_lite_alternatives.md`,
+  `docs/egm/egm_lite_checklist.md`. Login vazifasining eski checklist'i
+  `0d2788e` da saqlangan, bu fayl uning ustiga yozildi.
+- Diff: `git diff 0d2788e -- package.json pnpm-lock.yaml tsconfig.json tsconfig.build.json src/modules/auth CLAUDE.md`
 
 ## Change Targets
 
-- [x] **[`src/modules/auth/hash.service.ts`](../../src/modules/auth/hash.service.ts)**
-  — `compareWithDummy(plain): Promise<false>` metodi qo'shiladi.
-  - U foydalanuvchi topilmaganda **xuddi shu narxdagi** bcrypt solishtiruvini
-    bajaradi.
-  - Soxta hash bir marta yasaladi: `BCRYPT_ROUNDS` bilan, tasodifiy matndan,
-    `OnModuleInit` da `await` qilinib. Xato bo'lsa ilova ishga tushishda
-    aniq yiqiladi (ushlanmagan reject bo'lmaydi), birinchi login esa hash
-    yasalishini kutmaydi. Narxi: ishga tushish bir marta ~bcrypt-12 vaqtiga
-    cho'ziladi. *(spec review [4])*
-  - Soxta hash qattiq yozilgan literal emas, chunki `BCRYPT_ROUNDS` o'zgarsa
-    literal undan orqada qolib ketardi.
-  - Har doim `false` qaytaradi.
-  - Sabab: bcrypt tafsiloti `HashService` dan tashqariga chiqmasligi kerak.
+- [x] **1. Tajriba — devDependency'lar ([`package.json`](../../package.json), `pnpm-lock.yaml`)**
+  - `pnpm add -D babel-jest@^30 @babel/core@^7 @babel/plugin-transform-modules-commonjs@^7`
+  - `babel-jest` major versiyasi jest bilan bir xil bo'lishi shart (30).
+    `node_modules/.pnpm` da `babel-jest@30.4.1` va `@babel/core@7.29.7`
+    tranzitiv bor, lekin ildizga chiqarilmagan; plagin umuman yo'q.
+  - Tarmoqdan yuklanadi, `pnpm-lock.yaml` o'zgaradi.
+  - **To'xtash nuqtasi:** 2-bandni qo'llab 7-banddagi smoke-test o'tmasa,
+    davom etilmaydi — foydalanuvchidan C variantga o'tishni so'rayman.
 
-- [x] **[`src/modules/auth/auth.service.ts:34-56`](../../src/modules/auth/auth.service.ts) — `login`**
-  - `user` yo'q bo'lsa yoki `user.password` bo'sh bo'lsa →
-    `compareWithDummy(dto.password)` chaqiriladi, keyin umumiy 401.
-  - Parol solishtiriladi. Natija `isMatch && user.isActive` bo'lmasa →
-    `"Email yoki parol notoʻgʻri."`.
-  - Ya'ni nofaol hisob ham bcrypt'dan to'liq o'tadi va xuddi shu xabarni
-    oladi.
+- [x] **2. [`package.json`](../../package.json) — `jest` bo'limi**
+  - `transform` ikkiga bo'linadi:
+    - `"^.+\\.ts$": "ts-jest"` — hozirgidek;
+    - `"^.+\\.js$": ["babel-jest", { "plugins": ["@babel/plugin-transform-modules-commonjs"] }]`.
+  - Babel sozlamasi **inline**, alohida `babel.config.js` yo'q: u faqat
+    jest'ga tegishli, loyiha ildizida ortiqcha fayl paydo bo'lmaydi.
+  - `transformIgnorePatterns`:
+    `["/node_modules/(?!\\.pnpm|@nestjs/(config|jwt|passport)/)"]`.
+    - Nega `\\.pnpm` ham: pnpm'da haqiqiy yo'l
+      `node_modules/.pnpm/<paket@ver>/node_modules/@nestjs/jwt/...`.
+      Birinchi `node_modules/` dan keyin `.pnpm` turadi — u o'tkaziladi,
+      qaror ikkinchi `node_modules/` da, paket nomi bo'yicha qabul qilinadi.
+    - Boshqa paketlar (`rxjs`, `jsonwebtoken`, ...) ikkinchi `node_modules/`
+      da mos keladi va o'girilmaydi — tezlik saqlanadi.
+  - Bu yo'l `collectCoverageFrom` ga ta'sir qilmaydi (`rootDir: "src"`).
 
-- [x] **[`src/modules/auth/auth.service.ts:77-98`](../../src/modules/auth/auth.service.ts) — `loginWithPin`**
-  - `login` bilan bir xil sxema.
-  - `user` yo'q bo'lsa yoki `pinCode` bo'sh bo'lsa →
-    `compareWithDummy(dto.pinCode)`.
-  - Nofaol hisob → `"Xodim yoki PIN-kod notoʻgʻri."`.
+- [x] **3. [`tsconfig.json:10`](../../tsconfig.json) — `types`**
+  - `["node", "express", "multer", "jest"]`.
+  - ESLint `projectService` orqali shu faylni o'qiydi, ya'ni lint ham
+    spec'larda `describe`/`expect` ni taniydi.
 
-- [x] **[`src/modules/auth/auth.service.ts:158-162`](../../src/modules/auth/auth.service.ts) — `assertActive`**
-  - Faqat `refresh` ishlatadi; xabari va o'zi o'zgarishsiz qoladi.
-  - Metod ustiga izoh qo'shiladi: "login yo'llari buni ishlatmaydi — u yerda
-    alohida xabar parol to'g'riligini oshkor qilardi". Bu kelajakda kimdir
-    uni login'ga qaytarib qo'ymasligi uchun.
+- [x] **4. [`tsconfig.build.json`](../../tsconfig.build.json) — jest'ni chiqarish**
+  - `"compilerOptions": { "types": ["node", "express", "multer"] }`.
+  - `types` meros bilan **qo'shilmaydi, almashtiriladi** — shuning uchun
+    ro'yxat to'liq takrorlanadi. Kamchilik: `tsconfig.json` ga yangi tip
+    qo'shilsa, bu yerga ham qo'shish kerak.
+  - Nega: build `**/*spec.ts` ni allaqachon chiqaradi, lekin global
+    `describe`/`jest` tiplari qolsa, production kodida tasodifan yozilgan
+    `jest.fn()` kompilyatsiyadan o'tib, faqat ishga tushganda yiqilardi.
+    Endi `nest build` uni darhol rad etadi.
 
-- [x] **[`src/modules/auth/auth.service.spec.ts`](../../src/modules/auth/auth.service.spec.ts) (yangi)**
-  - `PrismaService`, `HashService`, `JwtService` va `ConfigService` mock
-    qilinadi (`@nestjs/testing`).
-  - Holatlar:
-    1. `login`: nofaol hisob + **to'g'ri** parol → 401, xabar
-       `"Email yoki parol notoʻgʻri."`, `refreshToken.create` chaqirilmaydi,
-       `compareSecret` haqiqiy hash bilan **chaqirilgan**,
-       `compareWithDummy` **chaqirilmagan** *(spec review [2])*.
-    2. `login`: faol hisob + noto'g'ri parol → 401, xuddi shu xabar,
-       `compareSecret` chaqirilgan.
-    3. `login`: email topilmadi → 401, xuddi shu xabar,
-       `compareWithDummy` **chaqirilgan**.
-    4. `login`: email bor, `password` bo'sh (PIN xodim) → 401,
-       `compareWithDummy` chaqirilgan.
-    5. `login`: faol + to'g'ri → tokenlar qaytadi (asosiy oqim buzilmagani).
-    6. `loginWithPin`: nofaol + to'g'ri PIN → 401
-       `"Xodim yoki PIN-kod notoʻgʻri."`, `compareSecret` haqiqiy hash bilan
-       chaqirilgan, `compareWithDummy` chaqirilmagan.
-    7. `loginWithPin`: `userId` topilmadi → 401, `compareWithDummy`
-       chaqirilgan.
-    8. `loginWithPin`: noto'g'ri PIN → 401, xuddi shu xabar,
-       `compareSecret` chaqirilgan.
-    9. **Regressiya:** `refresh` nofaol hisobga hamon
-       `"Hisobingiz faol emas."` beradi.
-  - Run: `pnpm test -- src/modules/auth`
+- [x] **5. [`src/modules/auth/auth.service.spec.ts:1,11-15`](../../src/modules/auth/auth.service.spec.ts)**
+  - `/// <reference types="jest" />` olib tashlanadi.
+  - `jest.mock('@nestjs/config', ...)`, `jest.mock('@nestjs/jwt', ...)` va
+    ularning 3 qatorli izohi olib tashlanadi. Testlar baribir
+    `useValue` mock'larini ishlatadi — endi DI token haqiqiy klass bo'ladi.
+  - Bu B ishlashining asosiy isboti: stub'larsiz suite ESM importlarida
+    yiqilmasligi kerak.
 
-- [x] **[`src/modules/auth/hash.service.spec.ts`](../../src/modules/auth/hash.service.spec.ts) (yangi, kichik)**
-  - `compareWithDummy` haqiqiy bcrypt bilan `false` qaytaradi.
-  - U ishlatgan hash `$2b$12$` bilan boshlanadi, ya'ni narxi `BCRYPT_ROUNDS`
-    ga teng. Usul: `jest.mock('bcrypt', ...)` haqiqiy modulni
-    (`jest.requireActual`) o'rab, `compare` ni `jest.fn` qiladi; testda
-    `compare` ning 2-argumenti tekshiriladi. `jest.spyOn` ishlatilmaydi:
-    import shakliga qarab xususiyat qayta belgilanmasligi mumkin
-    *(spec review [3])*.
-  - Sabab: 3, 4 va 7-testlarda `HashService` mock qilingan, ya'ni soxta
-    solishtiruvning haqiqiy narxini ular tekshirmaydi.
+- [x] **6. [`src/modules/auth/hash.service.spec.ts:1`](../../src/modules/auth/hash.service.spec.ts)**
+  - `/// <reference types="jest" />` olib tashlanadi. `jest.mock('bcrypt', ...)`
+    qoladi — u vaqtinchalik yechim emas, testning o'z usuli.
 
-- [x] **[`src/modules/auth/README.md`](../../src/modules/auth/README.md)**
-  - `:19` — `HashService` ro'yxatiga `compareWithDummy` *(spec review [6])*.
-  - `:25` — invariant: login yo'llarida nofaol hisob umumiy 401 oladi
-    (alohida xabar faqat `refresh` da qoladi).
-  - Topilmagan foydalanuvchi uchun `compareWithDummy` qoidasi qo'shiladi.
-  - `:40` — "hozircha `.spec.ts` yo'q" jumlasi olib tashlanadi
-    *(spec review [6])*.
+- [x] **7. Smoke-test (vaqtinchalik, commit qilinmaydi)**
+  - `src/__esm-smoke.spec.ts`:
+    - haqiqiy `JwtService` bilan `sign` → `verifyAsync` — `jsonwebtoken`
+      default importi (variantlardagi `TokenExpiredError` xatosi) shu yerda
+      tekshiriladi;
+    - haqiqiy `ConfigService.get`;
+    - `PassportStrategy` importi `undefined` emas.
+  - Ishlatiladi va **o'chiriladi**; `git status` da qolmagani tekshiriladi.
+
+- [x] **8. [`CLAUDE.md`](../../CLAUDE.md) — uchala joy**
+  - `:23` — `pnpm test  # jest (hozircha birorta .spec.ts yo'q)` →
+    izoh `# jest` ga qisqaradi.
+  - `:47-51` — jest paragrafiga qo'shiladi: ikki transform (`.ts` →
+    ts-jest, `node_modules` ESM → babel-jest), `transformIgnorePatterns`
+    ro'yxati va **yangi ESM paket qo'shilsa shu ro'yxatga kiritish** qoidasi;
+    jest tiplari `tsconfig.json` da, build'dan chiqarilgan.
+  - `:644` — "Birorta `.spec.ts` yozilmagan" → faqat `auth` modulida
+    spec bor; `test/jest-e2e.json` hali yo'q (Faza 12).
+
+## Verification
+
+- `pnpm test -- src/modules/auth` — 2 suite, **10/10**.
+- 7-banddagi smoke-test o'tadi, keyin o'chiriladi.
+- **Mutatsiya:** babel transformini (`"^.+\\.js$"` qatorini) vaqtincha
+  olib tashlash → `auth.service.spec.ts` `Unexpected token 'export'` bilan
+  yiqilishi kerak. Keyin asl holiga qaytariladi.
+- **Mutatsiya:** `tsconfig.build.json` dagi override bor holda biror
+  `src/*.ts` (spec emas) ga `jest.fn()` yozib `tsc -p tsconfig.build.json --noEmit`
+  → xato berishi kerak. Keyin qaytariladi.
+- `pnpm build` toza, `dist/main.js` joyida (`dist/src/` ga surilmagan).
+- `pnpm lint` (o'zgargan fayllar) va `prettier --check` toza.
 
 ## Exec Notes
 
-- Natija: `pnpm test -- src/modules/auth` — 2 suite, **10/10 o'tdi**;
-  eslint, prettier va `tsc -p tsconfig.build.json --noEmit` toza.
-- Mutatsion tekshiruv: `login` da `isActive` ni bcrypt'dan oldinga ko'chirish
-  (spec review [2] dagi xato) 1-testni **yiqitdi**; kod asl holiga qaytarildi.
-- Reja doirasida qilingan mexanik moslashuvlar (faqat spec fayllarda):
-  - `/// <reference types="jest" />` — `tsconfig.json` dagi `types` ro'yxatida
-    `jest` yo'q, shusiz `describe`/`expect` topilmaydi.
-  - `auth.service.spec.ts` da `jest.mock('@nestjs/config')` va
-    `jest.mock('@nestjs/jwt')` stub'lari — ikkala paket (v12) faqat ESM,
-    joriy jest sozlamasi `node_modules` dagi ESM'ni o'girmaydi.
-  - `hash.service.spec.ts` dagi `compare` aniq imzoli wrapper bilan o'raldi
-    (`no-misused-promises`: callback overload).
-- **Reja doirasidan tashqari, hal qilinmagan (foydalanuvchi qarori):**
-  `tsconfig.json` `types` ga `jest` qo'shish va jest sozlamasiga ESM
-  transform qo'shish — keyingi har bir spec shu ikki muammoga uriladi.
-
-## Diff Review Fixes
-
-- [x] **[`src/modules/auth/auth.service.spec.ts`](../../src/modules/auth/auth.service.spec.ts)**
-  — `compareWithDummy` haqiqatan **kutilishini** tekshirish *(diff review [1], P3)*.
-  - Muammo: `await` olib tashlansa, "topilmadi" javobi bcrypt'ni kutmay
-    qaytadi, ya'ni vaqt orqali oshkorlik qaytadi. 3/4/7-testlar esa o'tib
-    ketaveradi: mock darhol resolve bo'ladi. `no-floating-promises` esa
-    faqat `warn` (`eslint.config.mjs:30`).
-  - Yechim: `expectWaitsForDummy` yordamchisi.
-    1. `compareWithDummy` qo'lda resolve qilinadigan promise qaytaradi.
-    2. `Promise.race` + bitta `setImmediate` bilan login hali settle
-       bo'lmaganini tekshiradi.
-    3. Promise resolve qilinadi va 401 kutiladi.
-  - Testlar vaqtga (ms) bog'liq emas.
-  - Tekshiruv: `await` ni ataylab olib tashlab (mutatsiya), 3/4/7-testlar
-    yiqilishini ko'rish.
-
-- Natija: 10/10 o'tdi. Mutatsiya — ikkala `await compareWithDummy` ni `void`
-  ga almashtirish — 3/4/7-testlarni **yiqitdi**, kod asl holiga qaytarildi.
-
-**Diff Review Status:** fix applied, user approved commit.
-
-## Deferred Empirical Tests
-
-- **[⏳ ACK]** Javob vaqti bir xilligini unit-test o'lchamaydi (u beqaror
-  bo'lardi). Unit-testlar faqat bcrypt **chaqirilganini** tekshiradi.
-  O'lchov qo'lda qilinadi:
-  1. Ilovani ishga tushirish.
-  2. **Limit:** login'dagi `@Throttle(LOGIN_THROTTLE)` (5/daq,
-     `auth.controller.ts:21`) route darajasida turadi; `.env` dagi
-     `THROTTLE_LIMIT` uni **o'zgartirmaydi** *(spec review [1])*. Shuning
-     uchun har holat uchun 5 tadan so'rov, partiyalar orasida 60 soniya
-     kutish. Koddagi limitni vaqtincha o'zgartirish ishlatilmaydi — u
-     diff'ga tushib qolishi mumkin.
-  3. Holatlar *(spec review [5])*:
-     - `POST /auth/login`: mavjud bo'lmagan email; PIN xodimning emaili
-       (`password` bo'sh); nofaol hisob; faol hisob + noto'g'ri parol;
-       solishtirish uchun asos — to'g'ri ma'lumot.
-     - `POST /auth/login-pin`: topilmagan `userId`; nofaol xodim;
-       noto'g'ri PIN; asos — to'g'ri PIN.
-  4. Kutilgan natija: har endpoint ichida rad etish holatlarining p50 lari
-     bir xil tartibda (~bcrypt-12 vaqti).
+- Versiya avval tekshirildi: loyihada `jest` **30.4.2** -> o'rnatildi
+  `babel-jest` **30.4.1** (bir xil major), `@babel/core` 7.29.7,
+  `@babel/plugin-transform-modules-commonjs` 7.29.16.
+- Smoke-test (`src/__esm-smoke.spec.ts`) **3/3**: haqiqiy `JwtService`
+  sign -> verifyAsync (boshqa sir bilan rad etadi), `ConfigService.get`,
+  `PassportStrategy` importi. Keyin o'chirildi.
+- `pnpm test` — 2 suite, **10/10** (stub'lar va `/// <reference>` siz).
+- Mutatsiya 1: babel transformisiz (scratchpad'dagi alohida config,
+  `package.json` ga tegilmadi) `auth.service.spec.ts` ->
+  `SyntaxError: Unexpected token 'export'` — **yiqildi**.
+- Mutatsiya 2: vaqtinchalik `src/__mut.ts` da `jest.fn()` ->
+  `tsc -p tsconfig.build.json` `TS2304: Cannot find name 'jest'` beradi,
+  `tsconfig.json` bilan esa o'tib ketadi — override ishlayapti. Fayl
+  o'chirildi.
+- `pnpm build` toza, `dist/main.js` joyida, `dist/src/` yo'q.
+- Lint: `pnpm lint` **ishlatilmadi** — u `--fix` bilan commit qilinmagan
+  `category.service.ts` ni o'zgartirardi. O'rniga o'sha glob + `prisma/seed.ts`
+  `--fix` siz, oldin va keyin: natija **bir xil**, oldindan bor 5 ta
+  prettier xatosi (seed.ts 4, category.service.ts 1), yangisi yo'q.
+- Prettier: `tsconfig.json` dagi ogohlantirish oldindan bor (`HEAD` da
+  fayl oxirida yangi qator yo'q), tegilmadi. Qolgan o'zgargan fayllar toza.
 
 ## Unverified Blind-Spot Risks
 
-- **[⚠️ UNVERIFIED]** Ko'p sonli soxta so'rovlar protsessorni bcrypt bilan
-  band qilishi mumkin. Hozir bu `@Throttle` (5/daq, IP bo'yicha) bilan
-  cheklangan, lekin ko'p IP'dan keladigan hujumga qarshi chora shu
-  o'zgarishda yo'q.
+- **[⚠️ UNVERIFIED]** B paketlar o'rnatilmasdan sinab ko'rilmagan
+  (variantlar faylidagi xuddi shu belgi). 1-banddagi to'xtash nuqtasi shu
+  uchun.
+- **[⚠️ UNVERIFIED]** `@nestjs/*` paketlari v12 ichida boshqa ESM-only
+  paketni import qilsa (tranzitiv), u ham ro'yxatga kirishi kerak bo'ladi.
+  Smoke-test buni uchala paket uchun ko'rsatadi; boshqa paketlar uchun —
+  ular spec'da birinchi marta import qilinganda.
 
 ## Pre-Review Exclusions
 
-- `GET /auth/branches/:branchId/staff` ochiq endpoint. U xodimlar
-  ismlarini allaqachon ko'rsatadi, PIN oqimidagi enumeratsiya himoyasi
-  shuning uchun cheklangan. Bu loyiha dizayni (planshet tanlash ekrani),
-  shu vazifaga kirmaydi.
-- Login `Tenant.isActive` (bloklangan restoran) ni tekshirmaydi. Bu
-  alohida masala.
-- `CLAUDE.md` dagi "birorta `.spec.ts` yo'q" jumlasi eskiradi. Uni
-  yangilash foydalanuvchining hujjat commit'iga qoldiriladi.
+- `test:e2e` va `test/jest-e2e.json` — Faza 12.
+- `tsconfig.json` strict rejimi — bu vazifaga kirmaydi.
+- `test:debug` skripti (`ts-node/register`) babel transformidan
+  foydalanmaydi — o'zgartirilmaydi, sinalmaydi.
 
 ---
 

@@ -1,4 +1,3 @@
-/// <reference types="jest" />
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -7,12 +6,6 @@ import { Role, User } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from './auth.service';
 import { HashService } from './hash.service';
-
-// @nestjs/config va @nestjs/jwt 12-versiyasi faqat ESM, joriy jest sozlamasi esa
-// node_modules'dagi ESM'ni oʻgirmaydi. Ikkala servis baribir mock — bu yerda
-// faqat DI token sifatida klass kerak (jest.mock importlardan yuqoriga koʻtariladi)
-jest.mock('@nestjs/config', () => ({ ConfigService: class ConfigService {} }));
-jest.mock('@nestjs/jwt', () => ({ JwtService: class JwtService {} }));
 
 const INVALID_EMAIL_LOGIN = 'Email yoki parol notoʻgʻri.';
 const INVALID_PIN_LOGIN = 'Xodim yoki PIN-kod notoʻgʻri.';

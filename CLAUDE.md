@@ -20,7 +20,7 @@ pnpm build            # nest build -> dist/
 pnpm start:prod       # node dist/main
 pnpm lint             # eslint --fix (type-checked qoidalar yoqilgan)
 pnpm format           # prettier --write
-pnpm test             # jest (hozircha birorta .spec.ts yo'q)
+pnpm test             # jest
 pnpm test -- src/modules/auth/auth.service.spec.ts   # bitta fayl
 pnpm test -- -t "login"                      # nomi mos bitta test
 
@@ -49,6 +49,25 @@ Jest konfiguratsiyasi `package.json` ichida: `rootDir: "src"`, `testRegex:
 faylning yonida** turadi (`test/` papkasi umuman yo'q). `pnpm test:e2e`
 `./test/jest-e2e.json` ni izlaydi — u fayl hali yaratilmagan, shuning uchun
 buyruq hozircha ishlamaydi.
+
+Jestda ikkita transform bor. `.ts` faylni ts-jest `tsconfig.json` bilan
+o'giradi, ya'ni loyiha kodi testda ham production'dagidek kompilyatsiya
+qilinadi. `.js` faylni babel-jest o'giradi, faqat
+`@babel/plugin-transform-modules-commonjs` plagini bilan. U faqat
+`transformIgnorePatterns` o'tkazgan `node_modules` paketlariga ishlaydi:
+`@nestjs/(config|jwt|passport)`. Bu paketlarning 12-versiyasi faqat ESM
+(`"type": "module"`), jest esa ularni o'girmasdan `require` qila olmaydi
+(`Unexpected token 'export'`). Naqshdagi `\\.pnpm` — pnpm'ning
+`node_modules/.pnpm/<paket>/node_modules/...` yo'li uchun.
+**Faqat ESM bo'lgan yangi paket spec'da import qilinsa, uni shu ro'yxatga
+qo'shing.**
+
+Jest tiplari `tsconfig.json` dagi `types` da turadi, shuning uchun spec'larda
+`/// <reference types="jest" />` kerak emas. `tsconfig.build.json` esa
+`types` ni `jest`siz qayta yozadi: production kodida `jest.fn()` qolib
+ketsa, `nest build` uni rad etadi. `types` meros bilan qo'shilmaydi,
+almashtiriladi — `tsconfig.json` ga yangi tip qo'shsangiz, uni
+`tsconfig.build.json` ga ham qo'shing.
 
 ## Arxitektura
 
@@ -641,7 +660,9 @@ Shundan kelib chiqqan qarorlar Faza 6 uchun:
 * `GET /menu` uchun Redis cache — Faza 3 dan qolgan qarz (o'lchovlar
   yuqorida). Redis endi bor, lekin cache'ni tozalash mahsulot/kategoriya/
   stop-list servislariga tegadi, shuning uchun alohida ish sifatida qoldi.
-* Birorta `.spec.ts` yozilmagan, `test/jest-e2e.json` ham yo'q (Faza 12).
+* Spec faqat `auth` modulida bor (`auth.service.spec.ts`,
+  `hash.service.spec.ts`), qolgan modullarda yo'q. `test/jest-e2e.json`
+  ham yo'q (Faza 12).
 * `app.controller.ts` / `app.service.ts` — NestJS shabloni ("Hello World").
 * `tsconfig.json` da strict rejim **o'chirilgan** (`strictNullChecks: false`,
   `noImplicitAny: false`). Buning o'rnini ESLint'ning `recommendedTypeChecked`

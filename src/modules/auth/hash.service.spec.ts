@@ -1,4 +1,3 @@
-/// <reference types="jest" />
 import * as bcrypt from 'bcrypt';
 import { HashService } from './hash.service';
 
