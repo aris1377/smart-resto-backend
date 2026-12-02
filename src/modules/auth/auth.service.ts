@@ -14,6 +14,11 @@ import { AuthTokens, JwtPayload, MeResponse } from './interfaces';
 
 const MS_IN_DAY = 24 * 60 * 60 * 1000; // 1 day
 
+// Login rad etilganda har doim shu xabar: email/xodim yoʻq, parol notoʻgʻri
+// yoki hisob nofaol — javobdan qaysi biri ekanini bilib boʻlmasligi kerak
+const INVALID_EMAIL_LOGIN = 'Email yoki parol notoʻgʻri.';
+const INVALID_PIN_LOGIN = 'Xodim yoki PIN-kod notoʻgʻri.';
+
 // Planshetdagi xodimlar roʻyxati ochiq endpointdan qaytadi — ortiqcha maydon chiqmasin
 const STAFF_SELECT = {
   id: true,
@@ -36,9 +41,12 @@ export class AuthService {
       where: { email: dto.email },
     });
 
-    // `password` boʻsh boʻlsa — bu PIN bilan kiradigan xodim, unga bu yoʻl yopiq
+    // `password` boʻsh boʻlsa — bu PIN bilan kiradigan xodim, unga bu yoʻl yopiq.
+    // Topilmagan foydalanuvchi ham bcrypt'dan oʻtadi: aks holda tez javob
+    // "bunday email yoʻq" ekanini vaqt orqali oshkor qilardi
     if (!user?.password) {
-      throw new UnauthorizedException('Email yoki parol notoʻgʻri.');
+      await this.hashService.compareWithDummy(dto.password);
+      throw new UnauthorizedException(INVALID_EMAIL_LOGIN);
     }
 
     const isMatch = await this.hashService.compareSecret(
@@ -46,11 +54,12 @@ export class AuthService {
       user.password,
     );
 
-    if (!isMatch) {
-      throw new UnauthorizedException('Email yoki parol notoʻgʻri.');
+    // Nofaollik solishtiruvdan keyin va bir xil xabar bilan tekshiriladi:
+    // alohida xabar parol toʻgʻriligini, oldinroq rad etish esa vaqt orqali
+    // hisob holatini oshkor qilardi
+    if (!isMatch || !user.isActive) {
+      throw new UnauthorizedException(INVALID_EMAIL_LOGIN);
     }
-
-    this.assertActive(user);
 
     return this.issueTokens(user);
   }
@@ -79,8 +88,11 @@ export class AuthService {
       where: { id: dto.userId },
     });
 
+    // Email login bilan bir xil sxema: topilmagan xodim ham bcrypt'dan oʻtadi,
+    // nofaol hisob esa solishtiruvdan keyin umumiy xabar oladi
     if (!user?.pinCode) {
-      throw new UnauthorizedException('Xodim yoki PIN-kod notoʻgʻri.');
+      await this.hashService.compareWithDummy(dto.pinCode);
+      throw new UnauthorizedException(INVALID_PIN_LOGIN);
     }
 
     const isMatch = await this.hashService.compareSecret(
@@ -88,11 +100,9 @@ export class AuthService {
       user.pinCode,
     );
 
-    if (!isMatch) {
-      throw new UnauthorizedException('Xodim yoki PIN-kod notoʻgʻri.');
+    if (!isMatch || !user.isActive) {
+      throw new UnauthorizedException(INVALID_PIN_LOGIN);
     }
-
-    this.assertActive(user);
 
     return this.issueTokens(user);
   }
@@ -155,6 +165,11 @@ export class AuthService {
     return { accessToken, refreshToken, user: this.toAuthUser(user) };
   }
 
+  /**
+   * Faqat `refresh` uchun: u yerda token egasi allaqachon maʼlum, alohida
+   * xabar hech narsani oshkor qilmaydi. Login yoʻllari buni ishlatmaydi —
+   * u yerda bu xabar parol toʻgʻri ekanini oshkor qilardi.
+   */
   private assertActive(user: User): void {
     if (!user.isActive) {
       throw new UnauthorizedException('Hisobingiz faol emas.');

@@ -16,13 +16,17 @@ tokenni tekshiradi).
 - `POST /auth/logout` — `@Public()` [auth.controller.ts:AuthController.logout]
 - `GET /auth/me` — `@AllowExpired()` [auth.controller.ts:AuthController.me]
 - `AuthService` — `login`, `getBranchStaff`, `loginWithPin`, `refresh`, `logout`, `me` [auth.service.ts:AuthService]
-- `HashService` — `hashSecret`, `compareSecret` (bcrypt), `generateRefreshToken`, `hashRefreshToken` (sha256) [hash.service.ts:HashService]
+- `HashService` — `hashSecret`, `compareSecret`, `compareWithDummy` (bcrypt), `generateRefreshToken`, `hashRefreshToken` (sha256) [hash.service.ts:HashService]
 - Kichik papkalar: [dto](./dto/README.md), [interfaces](./interfaces/README.md), [strategies](./strategies/README.md)
 
 ## Invariants
 - Login xatolarida "email topilmadi" va "parol xato" bir xil xabar beradi; `password` bo'sh foydalanuvchi email login qila olmaydi [auth.service.ts:AuthService.login]
 - PIN login ham xuddi shunday: `pinCode` bo'sh bo'lsa yoki mos kelmasa bir xil 401 [auth.service.ts:AuthService.loginWithPin]
-- Nofaol foydalanuvchiga token berilmaydi (login, PIN login, refresh) [auth.service.ts:AuthService.assertActive]
+- Login va PIN login javobi parol to'g'riligini, hisob holatini va hisob mavjudligini oshkor qilmaydi — na matn, na vaqt orqali:
+  - nofaol hisob parol **solishtirilgandan keyin** rad etiladi va noto'g'ri parol bilan bir xil 401 xabarini oladi [auth.service.ts:AuthService.login, AuthService.loginWithPin]
+  - foydalanuvchi topilmasa (yoki kerakli parol/PIN turi bo'lmasa) `compareWithDummy` xuddi shu narxdagi bcrypt'ni bajaradi [auth.service.ts:AuthService.login, hash.service.ts:HashService.compareWithDummy]
+  - soxta hash `onModuleInit` da `BCRYPT_ROUNDS` bilan bir marta yasaladi [hash.service.ts:HashService.onModuleInit]
+- Nofaol foydalanuvchiga token berilmaydi. Alohida "Hisobingiz faol emas." xabari faqat `refresh` da qoladi: u yerda token egasi allaqachon ma'lum [auth.service.ts:AuthService.assertActive, AuthService.refresh]
 - Access token yuklamasi faqat `{ sub }` [auth.service.ts:AuthService.issueTokens]
 - Bazada refresh tokenning faqat sha256 hashi saqlanadi; xom token faqat javobda qaytadi [auth.service.ts:AuthService.issueTokens]
 - Refresh rotatsiyasi: bekor qilingan, muddati o'tgan yoki notanish token 401; ishlatilgan token darhol `revokedAt` bilan yopiladi [auth.service.ts:AuthService.refresh]
@@ -37,4 +41,4 @@ tokenni tekshiradi).
 - Env: `JWT_SECRET`, `JWT_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_DAYS` [auth.module.ts:JwtModule.registerAsync, auth.service.ts:AuthService.issueTokens]
 
 ## Verification
-- Run: `pnpm test -- src/modules/auth` (hozircha `.spec.ts` yo'q — jest "No tests found" deydi)
+- Run: `pnpm test -- src/modules/auth` (`auth.service.spec.ts`, `hash.service.spec.ts`)
