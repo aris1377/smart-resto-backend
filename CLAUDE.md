@@ -315,7 +315,7 @@ bog'langan. Umuman berilmasa push o'chiq rejimda ishlaydi, ilova ko'tariladi).
 
 ## Loyihaning hozirgi holati
 
-To'liq reja: **`docs/ROADMAP.md`** (git'ga tushmaydi, `.gitignore` da).
+To'liq reja: **`docs/ROADMAP.md`** (git'da saqlanadi, `.gitignore` da istisno).
 13 faza, ~7-9 hafta. **Faza 0, 1, 2, 3, 4, 5 va 6 tugagan.**
 Faza 2 ustiga qo'shimcha: platforma "Restoranlar" ekrani uchun kerak bo'lgan
 maydonlar, filtrlar va `GET invoices` yozildi (dizayn bo'yicha).
